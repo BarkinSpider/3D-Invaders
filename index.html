@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>NEBULA INVADERS — 3D</title>
-<!-- Nebula Invaders v1.5.3 (2026-12-18) -->
+<!-- Nebula Invaders v1.5.4 (2026-12-18) -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:"Segoe UI",system-ui,sans-serif;color:#cfe}
@@ -525,14 +525,18 @@ function start(){
   state.running = true;
   document.getElementById('overlay').classList.add('hidden');
 }
-function end(msg){
-  state.over = true; state.running = false;
+function showOver(msg){
   const o = document.getElementById('overlay');
   o.classList.remove('hidden');
   o.querySelector('h1').textContent = msg;
   o.querySelectorAll('p')[0].textContent = 'final score: ' + state.score;
   o.querySelectorAll('p')[1].textContent = 'press R to restart';
 }
+function end(msg){
+  state.over = true; state.running = false;
+  showOver(msg);
+}
+let endT = 0, endMsg = '';
 
 spawnWave(); hud();
 
@@ -712,7 +716,13 @@ function animate(now){
         state.lives--; hud(); state.invuln = 2;
         ship.position.x = 0;
         dead = true;
-        if (state.lives<=0) end('GAME OVER');
+        if (state.lives<=0){
+          // last life lost: fireworks celebration, then the game over screen
+          explode(ship.position, 0xff6633, true);
+          celebBursts = 14; celebT = 0;
+          state.over = true; state.running = false;
+          endT = 2.0; endMsg = 'GAME OVER';
+        }
       }
       if (dead){ scene.remove(b.mesh); eBullets.splice(i,1); }
     }
@@ -757,6 +767,11 @@ function animate(now){
       celebT = .2; celebBursts--;
       explode(new THREE.Vector3((Math.random()-.5)*26, 3+Math.random()*9, -6-Math.random()*12), COLORS[(Math.random()*3)|0]);
     }
+  }
+  // delayed game over screen after the last-life celebration
+  if (endT > 0){
+    endT -= dt;
+    if (endT <= 0) showOver(endMsg);
   }
 
   renderer.render(scene, camera);
