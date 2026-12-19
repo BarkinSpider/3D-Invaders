@@ -1,0 +1,529 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nebula Invaders — 3D</title>
+<!-- Nebula Invaders v1.0.0 (2026-12-18) -->
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:"Segoe UI",system-ui,sans-serif;color:#cfe}
+  #hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;padding:14px 22px;pointer-events:none;
+       font-size:18px;letter-spacing:2px;text-shadow:0 0 12px rgba(0,255,200,.6)}
+  #hud b{color:#7dffd9}
+  #overlay{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+           background:radial-gradient(ellipse at center,rgba(2,8,16,.25),rgba(0,0,0,.85));text-align:center}
+  #overlay h1{font-size:52px;margin:0 0 10px;color:#8ffce0;text-shadow:0 0 30px rgba(0,255,200,.8);letter-spacing:8px}
+  #overlay p{font-size:18px;color:#9ab;margin:6px}
+  #overlay .blink{animation:bl 1.2s infinite}
+  @keyframes bl{50%{opacity:.25}}
+  .hidden{display:none!important}
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+</head>
+<body>
+<div id="hud">
+  <span>SCORE <b id="score">0</b></span>
+  <span>WAVE <b id="wave">1</b></span>
+  <span id="power" style="color:#ffb347"></span>
+  <span>LIVES <b id="lives">♥♥♥</b></span>
+</div>
+<div id="overlay">
+  <h1>NEBULA INVADERS</h1>
+  <p>← → or A / D to move &nbsp;·&nbsp; SPACE to fire</p>
+  <p class="blink">press any key to launch</p>
+</div>
+<script type="module">
+import * as THREE from 'three';
+
+/* ---------- renderer / scene ---------- */
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x020409);
+scene.fog = new THREE.FogExp2(0x020409, 0.008);
+
+const camera = new THREE.PerspectiveCamera(55, innerWidth/innerHeight, .1, 300);
+camera.position.set(0, 13.5, 22);
+camera.lookAt(0, 0, -2);
+
+/* ---------- lighting ---------- */
+scene.add(new THREE.HemisphereLight(0x334466, 0x0a0a12, 0.55));
+
+const key = new THREE.DirectionalLight(0xdfeaff, 2.2);
+key.position.set(12, 22, 8);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.camera.left = -24; key.shadow.camera.right = 24;
+key.shadow.camera.top = 24;   key.shadow.camera.bottom = -24;
+key.shadow.camera.near = 1;   key.shadow.camera.far = 70;
+key.shadow.bias = -0.0004;
+scene.add(key);
+
+const rim = new THREE.DirectionalLight(0x2244ff, 0.8);
+rim.position.set(-10, 8, -14);
+scene.add(rim);
+
+const glow = new THREE.PointLight(0x00ffcc, 6, 30);
+glow.position.set(0, 3, -6);
+scene.add(glow);
+
+/* ---------- floor & stars ---------- */
+const floor = new THREE.Mesh(
+  new THREE.CircleGeometry(60, 64),
+  new THREE.MeshStandardMaterial({color:0x070b14, metalness:.7, roughness:.45})
+);
+floor.rotation.x = -Math.PI/2; floor.position.y = -1.6; floor.receiveShadow = true;
+scene.add(floor);
+
+const grid = new THREE.GridHelper(120, 60, 0x0c3a33, 0x08181f);
+grid.position.y = -1.59;
+grid.material.transparent = true; grid.material.opacity = .35;
+scene.add(grid);
+
+{
+  const n = 2200, pos = new Float32Array(n*3);
+  for (let i=0;i<n;i++){
+    const r = 90 + Math.random()*140, t = Math.random()*Math.PI*2, p = Math.acos(2*Math.random()-1);
+    pos[i*3]   = r*Math.sin(p)*Math.cos(t);
+    pos[i*3+1] = Math.abs(r*Math.cos(p)) - 20;
+    pos[i*3+2] = r*Math.sin(p)*Math.sin(t);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos,3));
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({color:0xbfd4ff,size:.7,sizeAttenuation:true,transparent:true,opacity:.9,fog:false})));
+}
+
+/* ---------- helpers ---------- */
+const box = new THREE.BoxGeometry(1,1,1);
+function voxels(pattern, size, mat){
+  const g = new THREE.Group();
+  const w = pattern[0].length, h = pattern.length;
+  for (let r=0;r<h;r++) for (let c=0;c<w;c++) if (pattern[r][c]==='#'){
+    const m = new THREE.Mesh(box, mat);
+    m.scale.setScalar(size);
+    m.position.set((c-(w-1)/2)*size, ((h-1)/2-r)*size, 0);
+    m.castShadow = true;
+    g.add(m);
+  }
+  return g;
+}
+
+/* ---------- aliens ---------- */
+const PATTERNS = [
+  [ // squid
+    "..##..",
+    ".####.",
+    "##..##",
+    "######",
+    ".#..#.",
+    "#....#"
+  ],
+  [ // crab
+    "#....#",
+    ".####.",
+    "##..##",
+    "######",
+    "#....#",
+    ".#..#."
+  ],
+  [ // octopus
+    "..##..",
+    ".####.",
+    "######",
+    ".#..#.",
+    "#....#",
+    "..##.."
+  ]
+];
+const COLORS = [0x27ffc2, 0xff4d6d, 0x8a7dff];
+
+const alienMats = COLORS.map(c => new THREE.MeshStandardMaterial({
+  color:c, metalness:.65, roughness:.28, emissive:c, emissiveIntensity:.28
+}));
+
+const aliens = [];
+const FIELD_X = 14, COLS = 7, ROWS = 5, GAP_X = 2.2, GAP_Z = 2.3;
+function spawnWave(){
+  for (const a of aliens) scene.remove(a.group);
+  aliens.length = 0;
+  const z0 = -13;
+  for (let r=0;r<ROWS;r++) for (let c=0;c<COLS;c++){
+    const t = r % 3;
+    const grp = voxels(PATTERNS[t], .32, alienMats[t]);
+    grp.position.set((c-(COLS-1)/2)*GAP_X, .6, z0 + r*GAP_Z);
+    grp.rotation.y = Math.PI; // face camera
+    scene.add(grp);
+    aliens.push({group:grp, alive:true, type:t, phase:Math.random()*6});
+  }
+  buildShields();
+}
+
+/* ---------- enemy spaceships ---------- */
+const ships = []; // {group, kind, vx, bombT, bonus, alive, phase}
+function buildMothership(){
+  const g = new THREE.Group();
+  const hull = new THREE.MeshStandardMaterial({color:0x8fa3c8, metalness:.95, roughness:.2});
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.9,2.3,.45,24), hull);
+  disc.castShadow = true; g.add(disc);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(.9,20,14,0,Math.PI*2,0,Math.PI/2),
+    new THREE.MeshStandardMaterial({color:0x66eaff, emissive:0x2288ff, emissiveIntensity:.9, metalness:.3, roughness:.1, transparent:true, opacity:.85}));
+  dome.position.y = .25; dome.castShadow = true; g.add(dome);
+  const lampMat = new THREE.MeshStandardMaterial({color:0xff5577, emissive:0xff2244, emissiveIntensity:2.5});
+  for (let i=0;i<8;i++){
+    const a = i/8*Math.PI*2;
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(.14,8,8), lampMat);
+    lamp.position.set(Math.cos(a)*1.7, 0, Math.sin(a)*1.7);
+    g.add(lamp);
+  }
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.2,.12,10,28),
+    new THREE.MeshStandardMaterial({color:0x00ffcc, emissive:0x00ffcc, emissiveIntensity:2.5}));
+  ring.rotation.x = Math.PI/2; ring.position.y = -.25; g.add(ring);
+  return g;
+}
+function buildFighter(){
+  const g = new THREE.Group();
+  const hull = new THREE.MeshStandardMaterial({color:0x5a626f, metalness:.9, roughness:.3});
+  const body = new THREE.Mesh(new THREE.ConeGeometry(.35,1.6,6), hull);
+  body.rotation.x = Math.PI/2; body.castShadow = true; g.add(body);
+  const wing = new THREE.Mesh(new THREE.BoxGeometry(1.8,.08,.5), hull);
+  wing.position.z = .2; wing.castShadow = true; g.add(wing);
+  const eng = new THREE.Mesh(new THREE.BoxGeometry(.4,.14,.15),
+    new THREE.MeshStandardMaterial({color:0xff9944, emissive:0xff6600, emissiveIntensity:3}));
+  eng.position.z = .85; g.add(eng);
+  return g;
+}
+let shipTimer = 8; // first spaceship crosses after ~8s
+function spawnShips(dt){
+  shipTimer -= dt;
+  if (shipTimer > 0) return;
+  shipTimer = 14 + Math.random()*10;
+  const dir = Math.random()<.5 ? 1 : -1;
+  if (Math.random() < .5){
+    const grp = buildMothership();
+    grp.position.set(-dir*17, 1.8, -15);
+    scene.add(grp);
+    ships.push({group:grp, kind:'mother', vx:dir*(4.5+state.wave*.4), bonus:100+Math.floor(Math.random()*3)*50, alive:true, phase:Math.random()*6});
+  } else {
+    for (let i=0;i<3;i++){
+      const grp = buildFighter();
+      grp.position.set(-dir*(17+i*2.2), 1.2, -12-i*1.5);
+      scene.add(grp);
+      ships.push({group:grp, kind:'fighter', vx:dir*7, bombT:.6+i*.3, alive:true, phase:Math.random()*6});
+    }
+  }
+}
+
+/* ---------- destructible defenses ---------- */
+const shields = [];
+const shieldMat = new THREE.MeshStandardMaterial({color:0x2fe08a, metalness:.5, roughness:.4, emissive:0x00aa66, emissiveIntensity:.18});
+const SH_W = 7, SH_H = 4, SH_V = .42, SH_Z = 6.5;
+function buildShields(){
+  for (const s of shields) scene.remove(s.mesh);
+  shields.length = 0;
+  for (const cx of [-7.8, -2.6, 2.6, 7.8]){
+    for (let r=0;r<SH_H;r++) for (let c=0;c<SH_W;c++){
+      // carve the classic arch doorway
+      if (r>=SH_H-2 && c>=2 && c<=4 && (r===SH_H-1 || c===3)) continue;
+      const m = new THREE.Mesh(box, shieldMat);
+      m.scale.setScalar(SH_V);
+      m.position.set(cx + (c-(SH_W-1)/2)*SH_V, .35, SH_Z + (r-(SH_H-1)/2)*SH_V);
+      m.castShadow = true;
+      scene.add(m);
+      shields.push({mesh:m});
+    }
+  }
+}
+function shieldHit(x, z0, z1){
+  const lo = Math.min(z0,z1)-.28, hi = Math.max(z0,z1)+.28;
+  for (let i=0;i<shields.length;i++){
+    const s = shields[i];
+    if (Math.abs(s.mesh.position.x-x)<.28 && s.mesh.position.z>=lo && s.mesh.position.z<=hi){
+      // chip away the hit block and its neighbors
+      for (let j=shields.length-1;j>=0;j--){
+        const o = shields[j];
+        if (Math.abs(o.mesh.position.x-x)<.55 && o.mesh.position.z>=lo && o.mesh.position.z<=hi){
+          scene.remove(o.mesh); shields.splice(j,1);
+        }
+      }
+      return true;
+    }
+  }
+  return false;
+}
+
+/* ---------- player ship ---------- */
+const ship = new THREE.Group();
+{
+  const hull = new THREE.MeshStandardMaterial({color:0xf0e6d2, metalness:.55, roughness:.35});
+  const dark = new THREE.MeshStandardMaterial({color:0x5a4632, metalness:.7, roughness:.45});
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(.28,.5,1.9,8), hull);
+  body.rotation.x = Math.PI/2; body.castShadow = true; ship.add(body);
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(.28,.9,8), hull);
+  nose.rotation.x = -Math.PI/2; nose.position.z = -1.3; nose.castShadow = true; ship.add(nose);
+  for (const s of [-1,1]){
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(1.1,.1,.9), dark);
+    fin.position.set(s*.65,-.1,.55); fin.rotation.z = s*-.35; fin.castShadow = true; ship.add(fin);
+  }
+  const cockpit = new THREE.Mesh(new THREE.SphereGeometry(.2,12,10),
+    new THREE.MeshStandardMaterial({color:0xffb347, emissive:0xff7700, emissiveIntensity:1.6, metalness:.2, roughness:.1}));
+  cockpit.position.set(0,.22,-.2); ship.add(cockpit);
+  const eng = new THREE.Mesh(new THREE.BoxGeometry(.5,.16,.2),
+    new THREE.MeshStandardMaterial({color:0x00ffcc, emissive:0x00ffcc, emissiveIntensity:3}));
+  eng.position.set(0,0,1.0); ship.add(eng);
+  ship.userData.engine = eng;
+}
+ship.position.set(0,0,11);
+scene.add(ship);
+
+/* ---------- bullets / explosions ---------- */
+const bullets = [];   // {mesh, vz}
+const eBullets = [];
+const explosions = [];
+const shotMatP = new THREE.MeshStandardMaterial({color:0x7dffd9, emissive:0x00ffcc, emissiveIntensity:3});
+const shotMatE = new THREE.MeshStandardMaterial({color:0xff8899, emissive:0xff2244, emissiveIntensity:3});
+const shotGeo  = new THREE.CylinderGeometry(.07,.07,.7,8);
+
+function fire(x,z,enemy){
+  const shots = (!enemy && state.power>0) ? [-.25,.25] : [0];
+  for (const dx of shots){
+    const m = new THREE.Mesh(shotGeo, enemy?shotMatE:shotMatP);
+    m.rotation.x = Math.PI/2;
+    m.position.set(x+dx, .35, z);
+    scene.add(m);
+    (enemy?eBullets:bullets).push({mesh:m, vz: enemy? 11+state.wave*.8 : -40});
+  }
+  beep(enemy?180:720, .08, enemy?'sawtooth':'square', enemy?.06:.09);
+}
+
+function explode(pos, color, big){
+  const n = big?160:42, p = new Float32Array(n*3), v = [];
+  const sp = big?16:9;
+  for (let i=0;i<n;i++){
+    p[i*3]=pos.x; p[i*3+1]=pos.y; p[i*3+2]=pos.z;
+    v.push(new THREE.Vector3((Math.random()-.5)*sp,(Math.random()-.5)*sp,(Math.random()-.5)*sp));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(p,3));
+  const mat = new THREE.PointsMaterial({color, size: big?.4:.22, transparent:true, opacity:1});
+  const pts = new THREE.Points(g, mat);
+  scene.add(pts);
+  const life = big?1.3:.8;
+  explosions.push({pts, v, life, max:life});
+  if (big) shake = .6;
+  beep(big?60:90, big?.5:.25, 'sawtooth', big?.2:.12);
+}
+
+/* ---------- audio ---------- */
+let AC = null;
+function beep(f,d,type,g){
+  if(!AC) return;
+  const o = AC.createOscillator(), gn = AC.createGain();
+  o.type = type; o.frequency.value = f;
+  gn.gain.setValueAtTime(g, AC.currentTime);
+  gn.gain.exponentialRampToValueAtTime(.0001, AC.currentTime+d);
+  o.connect(gn).connect(AC.destination);
+  o.start(); o.stop(AC.currentTime+d);
+}
+
+/* ---------- game state ---------- */
+const state = {running:false, over:false, score:0, lives:3, wave:1, dir:1, cool:0, invuln:0, power:0};
+let shake = 0;
+const keys = {};
+addEventListener('keydown', e=>{
+  keys[e.code] = true;
+  if (!AC) { try{ AC = new (window.AudioContext||window.webkitAudioContext)(); }catch(_){} }
+  if (!state.running && !state.over) start();
+  if (state.over && e.code==='KeyR') location.reload();
+  if (e.code==='Space') e.preventDefault();
+});
+addEventListener('keyup', e=> keys[e.code] = false);
+
+const $score = document.getElementById('score'), $wave = document.getElementById('wave'), $lives = document.getElementById('lives'), $power = document.getElementById('power');
+function hud(){
+  $score.textContent = state.score;
+  $wave.textContent = state.wave;
+  $lives.textContent = '♥'.repeat(Math.max(0,state.lives));
+}
+
+function start(){
+  state.running = true;
+  document.getElementById('overlay').classList.add('hidden');
+}
+function end(msg){
+  state.over = true; state.running = false;
+  const o = document.getElementById('overlay');
+  o.classList.remove('hidden');
+  o.querySelector('h1').textContent = msg;
+  o.querySelectorAll('p')[0].textContent = 'final score: ' + state.score;
+  o.querySelectorAll('p')[1].textContent = 'press R to restart';
+}
+
+spawnWave(); hud();
+
+/* ---------- loop ---------- */
+let last = performance.now();
+function animate(now){
+  requestAnimationFrame(animate);
+  const dt = Math.min((now-last)/1000, .05); last = now;
+  const t = now/1000;
+
+  ship.userData.engine.material.emissiveIntensity = 2.4 + Math.sin(t*22)*.8;
+
+  if (state.running){
+    // player
+    const mv = (keys.ArrowRight||keys.KeyD?1:0) - (keys.ArrowLeft||keys.KeyA?1:0);
+    ship.position.x = THREE.MathUtils.clamp(ship.position.x + mv*11*dt, -FIELD_X, FIELD_X);
+    ship.rotation.z = THREE.MathUtils.lerp(ship.rotation.z, -mv*.35, dt*8);
+    ship.position.y = Math.sin(t*3)*.08;
+
+    state.cool -= dt;
+    if (state.power > 0){
+      state.power -= dt;
+      $power.textContent = state.power > 0 ? 'DOUBLE SHOT ' + Math.ceil(state.power) : '';
+    } else if ($power.textContent) $power.textContent = '';
+    if (keys.Space && state.cool<=0){ fire(ship.position.x, ship.position.z-1.2, false); state.cool = .32; }
+    if (state.invuln>0){ state.invuln -= dt; ship.visible = Math.floor(t*12)%2===0; } else ship.visible = true;
+
+    // alien march
+    const alive = aliens.filter(a=>a.alive);
+    if (alive.length===0){
+      state.wave++; spawnWave(); hud();
+    } else {
+      let maxZ=-1e9;
+      for (const a of alive){
+        const p = a.group.position;
+        maxZ = Math.max(maxZ,p.z);
+        p.y = .6 + Math.sin(t*2.2 + a.phase)*.15;
+        a.group.rotation.y = Math.PI + Math.sin(t*1.4 + a.phase)*.18;
+      }
+      const speed = (1.6 + state.wave*.55) * (1 + (1 - alive.length/(ROWS*COLS))*2.2);
+      let bounce = false;
+      for (const a of alive){
+        a.group.position.x += state.dir*speed*dt;
+        if (a.group.position.x >  FIELD_X-0.8 && state.dir>0) bounce = true;
+        if (a.group.position.x < -FIELD_X+0.8 && state.dir<0) bounce = true;
+      }
+      if (bounce){
+        state.dir *= -1;
+        for (const a of alive) a.group.position.z += 1.2;
+      }
+      if (maxZ > 8.2){ explode(ship.position, 0x00eaff); end('GAME OVER'); }
+
+      // enemy fire
+      if (Math.random() < dt*(1.2+state.wave*.5)){
+        const shooter = alive[Math.floor(Math.random()*alive.length)];
+        fire(shooter.group.position.x, shooter.group.position.z+.6, true);
+      }
+    }
+
+    // enemy spaceships
+    spawnShips(dt);
+    for (let i=ships.length-1;i>=0;i--){
+      const s = ships[i];
+      if (!s.alive){ ships.splice(i,1); continue; }
+      const p = s.group.position;
+      p.x += s.vx*dt;
+      if (s.kind==='mother'){
+        p.y = 1.8 + Math.sin(t*1.8+s.phase)*.25;
+        s.group.rotation.y += dt*1.2;
+      } else {
+        p.y = 1.2 + Math.sin(t*3+s.phase)*.12;
+        s.group.rotation.z = (s.vx>0?-1:1)*.25;
+        s.bombT -= dt;
+        if (s.bombT<=0 && Math.abs(p.x)<FIELD_X){ s.bombT = 1.1+Math.random()*.8; fire(p.x, p.z+.9, true); }
+      }
+      if (Math.abs(p.x)>19){ scene.remove(s.group); ships.splice(i,1); }
+    }
+
+    // player bullets
+    for (let i=bullets.length-1;i>=0;i--){
+      const b = bullets[i]; const pz = b.mesh.position.z; b.mesh.position.z += b.vz*dt;
+      let hit = false;
+      for (const a of aliens){
+        if (!a.alive) continue;
+        const p = a.group.position;
+        if (Math.abs(p.x-b.mesh.position.x)<.95 && Math.abs(p.z-b.mesh.position.z)<.95){
+          a.alive = false; scene.remove(a.group);
+          explode(p, COLORS[a.type]);
+          state.score += (3-a.type)*10 + state.wave*5; hud();
+          hit = true; break;
+        }
+      }
+      if (!hit) for (const s of ships){
+        if (!s.alive) continue;
+        const p = s.group.position;
+        const r = s.kind==='mother' ? 2.3 : 1;
+        if (Math.abs(p.x-b.mesh.position.x)<r && Math.abs(p.z-b.mesh.position.z)<r){
+          s.alive = false; scene.remove(s.group);
+          explode(p, s.kind==='mother' ? 0x66eaff : 0xffaa33, true);
+          state.score += s.bonus || 25;
+          state.power = 4; // double bullets for 4s
+          hud();
+          hit = true; break;
+        }
+      }
+      if (!hit && shieldHit(b.mesh.position.x, pz, b.mesh.position.z)){ hit = true; beep(320,.06,'triangle',.07); }
+      if (hit || b.mesh.position.z < -21){ scene.remove(b.mesh); bullets.splice(i,1); }
+    }
+    // enemy bullets
+    for (let i=eBullets.length-1;i>=0;i--){
+      const b = eBullets[i]; const pz = b.mesh.position.z; b.mesh.position.z += b.vz*dt;
+      let dead = b.mesh.position.z > 13;
+      if (!dead && shieldHit(b.mesh.position.x, pz, b.mesh.position.z)){ dead = true; beep(320,.06,'triangle',.07); }
+      if (!dead && state.invuln<=0 &&
+          Math.abs(b.mesh.position.x-ship.position.x)<.6 && Math.abs(b.mesh.position.z-ship.position.z)<.9){
+        explode(ship.position, 0x00ffcc);
+        state.lives--; hud(); state.invuln = 2;
+        ship.position.x = 0;
+        dead = true;
+        if (state.lives<=0) end('GAME OVER');
+      }
+      if (dead){ scene.remove(b.mesh); eBullets.splice(i,1); }
+    }
+  }
+
+  // explosions
+  for (let i=explosions.length-1;i>=0;i--){
+    const e = explosions[i]; e.life -= dt;
+    const pos = e.pts.geometry.attributes.position;
+    for (let j=0;j<e.v.length;j++){
+      pos.array[j*3]+=e.v[j].x*dt; pos.array[j*3+1]+=e.v[j].y*dt; pos.array[j*3+2]+=e.v[j].z*dt;
+    }
+    pos.needsUpdate = true;
+    e.pts.material.opacity = Math.max(e.life/e.max, 0);
+    if (e.life<=0){ scene.remove(e.pts); e.pts.geometry.dispose(); e.pts.material.dispose(); explosions.splice(i,1); }
+  }
+
+  // camera drift + glow + shake
+  camera.position.x = Math.sin(t*.3)*.6;
+  camera.position.y = 13.5;
+  if (shake > 0){
+    shake -= dt;
+    camera.position.x += (Math.random()-.5)*shake*.9;
+    camera.position.y += (Math.random()-.5)*shake*.7;
+  }
+  camera.lookAt(0, 0, -2);
+  glow.intensity = 5 + Math.sin(t*2)*1.5;
+
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(animate);
+
+addEventListener('resize', ()=>{
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>
