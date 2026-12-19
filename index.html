@@ -133,6 +133,55 @@ let planet;
   }
 }
 
+/* ---------- nebula backdrop, moon, meteors ---------- */
+const nebulae = [];
+{
+  function nebulaTex(hue){
+    const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+    const ctx = cv.getContext('2d');
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i=0;i<60;i++){
+      const x = Math.random()*256, y = Math.random()*256, r = 20+Math.random()*60;
+      const g = ctx.createRadialGradient(x,y,0,x,y,r);
+      g.addColorStop(0, `hsla(${hue+Math.random()*30-15},80%,60%,${.05+Math.random()*.07})`);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.fillRect(0,0,256,256);
+    }
+    const t = new THREE.CanvasTexture(cv);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }
+  const specs = [
+    {hue:265, x:-32, y:24, z:-150, s:150, sp:.012},
+    {hue:190, x:38,  y:16, z:-155, s:170, sp:-.009},
+    {hue:320, x:2,   y:32, z:-160, s:190, sp:.006},
+  ];
+  for (const sp of specs){
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(sp.s, sp.s*.62),
+      new THREE.MeshBasicMaterial({map:nebulaTex(sp.hue), transparent:true, blending:THREE.AdditiveBlending, depthWrite:false, fog:false, opacity:.95}));
+    m.position.set(sp.x, sp.y, sp.z);
+    scene.add(m);
+    nebulae.push({m, sp:sp.sp});
+  }
+  // small companion moon
+  const moon = new THREE.Mesh(new THREE.SphereGeometry(4.5, 24, 18),
+    new THREE.MeshStandardMaterial({color:0x8fa0b8, roughness:.9, metalness:0, fog:false, emissive:0x2a3444, emissiveIntensity:.5}));
+  moon.position.set(30, 28, -135);
+  scene.add(moon);
+}
+const meteors = [];
+let meteorT = 2;
+function spawnMeteor(){
+  const g = new THREE.Mesh(new THREE.CylinderGeometry(.04,.16,3.6,6),
+    new THREE.MeshBasicMaterial({color:0xcfe4ff, transparent:true, opacity:.85, blending:THREE.AdditiveBlending, depthWrite:false, fog:false}));
+  const side = Math.random()<.5 ? -1 : 1;
+  g.position.set(side*(18+Math.random()*30), 16+Math.random()*14, -95-Math.random()*40);
+  const dir = new THREE.Vector3(-side, -.38, .08).normalize();
+  g.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), dir);
+  scene.add(g);
+  meteors.push({m:g, v:dir.clone().multiplyScalar(26+Math.random()*22), life:2.2});
+}
+
 /* ---------- helpers ---------- */
 const box = new THREE.BoxGeometry(1,1,1);
 function voxels(pattern, size, mat){
@@ -589,6 +638,15 @@ function animate(now){
   camera.lookAt(0, 0, -2);
   glow.intensity = 5 + Math.sin(t*2)*1.5;
   planet.rotation.y += dt*.03;
+  for (const n of nebulae) n.m.rotation.z += n.sp*dt;
+  meteorT -= dt;
+  if (meteorT <= 0){ meteorT = 2.5 + Math.random()*5; spawnMeteor(); }
+  for (let i=meteors.length-1;i>=0;i--){
+    const mt = meteors[i]; mt.life -= dt;
+    mt.m.position.addScaledVector(mt.v, dt);
+    mt.m.material.opacity = Math.min(Math.max(mt.life,0), .85);
+    if (mt.life <= 0){ scene.remove(mt.m); meteors.splice(i,1); }
+  }
 
   renderer.render(scene, camera);
 }

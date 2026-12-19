@@ -8,8 +8,9 @@ Part of the [Chateau Lake game collection](http://oracle.inetd.com/GAMES/) — c
 
 ## Version
 
-**v1.2.0** (2026-12-18)
+**v1.3.0** (2026-12-18)
 
+- v1.3.0 — nebula clouds, companion moon, and meteors enrich the backdrop.
 - v1.2.0 — richer layered laser-fire sound; Saturn-like banded gas giant with rings as planet backdrop.
 - v1.1.0 — brighter wings, flame exhaust, firing boom + pump recoil effect.
 - v1.0.0 — first release: 3D scene with shadows/lighting, escalating waves, enemy spaceships with big-explosion + screen-shake kills, destructible defenses, 4-second double-shot reward.
