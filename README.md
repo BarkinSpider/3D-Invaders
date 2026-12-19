@@ -8,8 +8,9 @@ Part of the [Chateau Lake game collection](http://oracle.inetd.com/GAMES/) — c
 
 ## Version
 
-**v1.5.1** (2026-12-18)
+**v1.5.2** (2026-12-18)
 
+- v1.5.2 — enemy spaceships restyled: silver mothership, crimson fighters, rotating wobble animation.
 - v1.5.1 — smart bomb also fires with ALT; arrow keys locked against page scroll.
 - v1.5.0 — brighter ship with idle wobble; smaller invaders; wider marching field with animated step-down at the edges.
 - v1.4.0 — spaceship kills now award a random bonus (5s double fire, extra life, or a homing multi-kill smart bomb fired with SHIFT); on-screen reward flash.
