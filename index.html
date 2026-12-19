@@ -1,9 +1,9 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <title>NEBULA INVADERS — 3D</title>
-<!-- Nebula Invaders v1.3.0 (2026-12-18) -->
+<!-- Nebula Invaders v1.4.0 (2026-12-18) -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:"Segoe UI",system-ui,sans-serif;color:#cfe}
@@ -16,6 +16,10 @@
   #overlay p{font-size:18px;color:#9ab;margin:6px}
   #overlay .blink{animation:bl 1.2s infinite}
   @keyframes bl{50%{opacity:.25}}
+  #reward{position:fixed;top:36%;left:0;right:0;text-align:center;font-size:46px;font-weight:800;color:#ffd27d;
+          text-shadow:0 0 34px rgba(255,160,0,.95);letter-spacing:6px;opacity:0;pointer-events:none}
+  #reward.show{animation:rew 2.2s ease-out}
+  @keyframes rew{0%{opacity:0;transform:scale(.5)}12%{opacity:1;transform:scale(1.18)}28%{transform:scale(1)}72%{opacity:1}100%{opacity:0}}
   .hidden{display:none!important}
 </style>
 <script type="importmap">
@@ -29,9 +33,10 @@
   <span id="power" style="color:#ffb347"></span>
   <span>LIVES <b id="lives">♥♥♥</b></span>
 </div>
+<div id="reward"></div>
 <div id="overlay">
   <h1>NEBULA INVADERS</h1>
-  <p>← → or A / D to move &nbsp;·&nbsp; SPACE to fire</p>
+  <p>← → or A / D to move &nbsp;·&nbsp; SPACE to fire &nbsp;·&nbsp; SHIFT to launch smart bomb</p>
   <p class="blink">press any key to launch</p>
 </div>
 <script type="module">
@@ -367,6 +372,12 @@ const ship = new THREE.Group();
   flame.rotation.x = Math.PI/2; flame.position.set(0,0,1.85);
   ship.add(flame);
   ship.userData.flame = flame;
+  // smart bomb ready on the ship (glows when armed)
+  const bombOrb = new THREE.Mesh(new THREE.SphereGeometry(.28,14,12),
+    new THREE.MeshStandardMaterial({color:0xff5533, emissive:0xff3300, emissiveIntensity:2.5, transparent:true, opacity:.95}));
+  bombOrb.position.set(0,.5,.3);
+  ship.add(bombOrb);
+  ship.userData.bombOrb = bombOrb;
 }
 ship.position.set(0,0,11);
 scene.add(ship);
@@ -375,6 +386,7 @@ scene.add(ship);
 const bullets = [];   // {mesh, vz}
 const eBullets = [];
 const explosions = [];
+const smartBombs = [];
 const shotMatP = new THREE.MeshStandardMaterial({color:0x7dffd9, emissive:0x00ffcc, emissiveIntensity:3});
 const shotMatE = new THREE.MeshStandardMaterial({color:0xff8899, emissive:0xff2244, emissiveIntensity:3});
 const shotGeo  = new THREE.CylinderGeometry(.07,.07,.7,8);
@@ -408,6 +420,40 @@ function explode(pos, color, big){
   explosions.push({pts, v, life, max:life});
   if (big) shake = .6;
   beep(big?60:90, big?.5:.25, 'sawtooth', big?.2:.12);
+}
+
+function flashReward(txt){
+  const el = document.getElementById('reward');
+  el.textContent = txt;
+  el.classList.remove('show');
+  void el.offsetWidth; // restart animation
+  el.classList.add('show');
+}
+
+function fireSmartBomb(){
+  state.bomb = 0; state.bombCool = 1;
+  const m = new THREE.Mesh(new THREE.SphereGeometry(.3,14,12),
+    new THREE.MeshStandardMaterial({color:0xff6633, emissive:0xff3300, emissiveIntensity:3}));
+  m.position.copy(ship.position); m.position.y = .4;
+  scene.add(m);
+  smartBombs.push({mesh:m, life:6});
+  beep(220,.3,'sawtooth',.15);
+}
+
+function detonateSmartBomb(p){
+  let kills = 0;
+  for (const a of aliens){
+    if (a.alive && a.group.position.distanceTo(p) < 6){
+      a.alive = false; scene.remove(a.group);
+      explode(a.group.position, COLORS[a.type]);
+      state.score += (3-a.type)*10 + state.wave*5;
+      kills++;
+    }
+  }
+  hud();
+  explode(p, 0xff6633, true);
+  shake = Math.max(shake, .7);
+  beep(45, .6, 'sine', .25);
 }
 
 /* ---------- audio ---------- */
@@ -448,7 +494,7 @@ function laser(){
 }
 
 /* ---------- game state ---------- */
-const state = {running:false, over:false, score:0, lives:3, wave:1, dir:1, cool:0, invuln:0, power:0};
+const state = {running:false, over:false, score:0, lives:3, wave:1, dir:1, cool:0, invuln:0, power:0, bomb:0, bombCool:0};
 let shake = 0;
 let pump = 0;
 const keys = {};
@@ -498,6 +544,13 @@ function animate(now){
   const fl = ship.userData.flame;
   fl.scale.y = .7 + Math.sin(t*42)*.18 + pump*1.1;
   fl.material.opacity = .6 + Math.sin(t*37)*.15 + pump*.3;
+  // smart bomb orb glows/pulses when armed
+  const orb = ship.userData.bombOrb;
+  orb.visible = state.bomb > 0;
+  if (orb.visible){
+    orb.scale.setScalar(1 + Math.sin(t*7)*.18);
+    orb.material.emissiveIntensity = 2.2 + Math.sin(t*9)*1.2;
+  }
 
   if (state.running){
     // player
@@ -516,6 +569,8 @@ function animate(now){
       state.cool = .32;
       pump = 1; // recoil kick + flame flare
     }
+    state.bombCool -= dt;
+    if ((keys.ShiftLeft||keys.ShiftRight) && state.bomb>0 && state.bombCool<=0) fireSmartBomb();
     if (state.invuln>0){ state.invuln -= dt; ship.visible = Math.floor(t*12)%2===0; } else ship.visible = true;
 
     // alien march
@@ -569,6 +624,26 @@ function animate(now){
       if (Math.abs(p.x)>19){ scene.remove(s.group); ships.splice(i,1); }
     }
 
+    // smart bombs: home on nearest invader, multi-kill detonation
+    for (let i=smartBombs.length-1;i>=0;i--){
+      const sb = smartBombs[i]; sb.life -= dt;
+      let target = null, best = 1e9;
+      for (const a of aliens){
+        if (!a.alive) continue;
+        const d = a.group.position.distanceTo(sb.mesh.position);
+        if (d < best){ best = d; target = a; }
+      }
+      if (target){
+        const dv = target.group.position.clone().sub(sb.mesh.position).normalize();
+        sb.mesh.position.addScaledVector(dv, 24*dt);
+        if (best < 1.2){ detonateSmartBomb(sb.mesh.position); scene.remove(sb.mesh); smartBombs.splice(i,1); continue; }
+      } else {
+        sb.mesh.position.z -= 24*dt;
+        if (sb.mesh.position.z < -18 || sb.life <= 0){ detonateSmartBomb(sb.mesh.position); scene.remove(sb.mesh); smartBombs.splice(i,1); continue; }
+      }
+      sb.mesh.material.emissiveIntensity = 2.5 + Math.sin(t*30)*1.2;
+    }
+
     // player bullets
     for (let i=bullets.length-1;i>=0;i--){
       const b = bullets[i]; const pz = b.mesh.position.z; b.mesh.position.z += b.vz*dt;
@@ -591,7 +666,14 @@ function animate(now){
           s.alive = false; scene.remove(s.group);
           explode(p, s.kind==='mother' ? 0x66eaff : 0xffaa33, true);
           state.score += s.bonus || 25;
-          state.power = 4; // double bullets for 4s
+          // cycle the bonus: double fire / extra life / smart bomb
+          const opts = ['double'];
+          if (state.lives < 5) opts.push('life');
+          if (state.bomb === 0) opts.push('bomb');
+          const rw = opts[Math.floor(Math.random()*opts.length)];
+          if (rw === 'double'){ state.power = 5; flashReward('DOUBLE FIRE!'); }
+          else if (rw === 'life'){ state.lives++; flashReward('EXTRA LIFE!'); }
+          else { state.bomb = 1; flashReward('SMART BOMB!'); }
           hud();
           hit = true; break;
         }

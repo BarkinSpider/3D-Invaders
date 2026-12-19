@@ -8,8 +8,9 @@ Part of the [Chateau Lake game collection](http://oracle.inetd.com/GAMES/) — c
 
 ## Version
 
-**v1.3.0** (2026-12-18)
+**v1.4.0** (2026-12-18)
 
+- v1.4.0 — spaceship kills now award a random bonus (5s double fire, extra life, or a homing multi-kill smart bomb fired with SHIFT); on-screen reward flash.
 - v1.3.0 — nebula clouds, companion moon, and meteors enrich the backdrop.
 - v1.2.0 — richer layered laser-fire sound; Saturn-like banded gas giant with rings as planet backdrop.
 - v1.1.0 — brighter wings, flame exhaust, firing boom + pump recoil effect.
