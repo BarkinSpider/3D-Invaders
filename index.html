@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>NEBULA INVADERS — 3D</title>
-<!-- Nebula Invaders v1.5.2 (2026-12-18) -->
+<!-- Nebula Invaders v1.5.3 (2026-12-18) -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:"Segoe UI",system-ui,sans-serif;color:#cfe}
@@ -20,6 +20,9 @@
           text-shadow:0 0 34px rgba(255,160,0,.95);letter-spacing:6px;opacity:0;pointer-events:none}
   #reward.show{animation:rew 2.2s ease-out}
   @keyframes rew{0%{opacity:0;transform:scale(.5)}12%{opacity:1;transform:scale(1.18)}28%{transform:scale(1)}72%{opacity:1}100%{opacity:0}}
+  #lastlife{position:fixed;bottom:24px;left:0;right:0;text-align:center;font-size:21px;font-weight:700;color:#ff5577;
+            text-shadow:0 0 18px rgba(255,40,90,.95);letter-spacing:4px;animation:ll 1s infinite;pointer-events:none}
+  @keyframes ll{50%{opacity:.3}}
   .hidden{display:none!important}
 </style>
 <script type="importmap">
@@ -34,6 +37,7 @@
   <span>LIVES <b id="lives">♥♥♥</b></span>
 </div>
 <div id="reward"></div>
+<div id="lastlife" class="hidden">♥ LAST LIFE — MAKE IT COUNT! ♥</div>
 <div id="overlay">
   <h1>NEBULA INVADERS</h1>
   <p>← → or A / D to move &nbsp;·&nbsp; SPACE to fire &nbsp;·&nbsp; SHIFT / ALT to launch smart bomb</p>
@@ -498,6 +502,7 @@ const state = {running:false, over:false, score:0, lives:3, wave:1, dir:1, cool:
 let shake = 0;
 let pump = 0;
 let pendingDrop = 0;
+let celebBursts = 0, celebT = 0;
 const keys = {};
 addEventListener('keydown', e=>{
   keys[e.code] = true;
@@ -513,6 +518,7 @@ function hud(){
   $score.textContent = state.score;
   $wave.textContent = state.wave;
   $lives.textContent = '♥'.repeat(Math.max(0,state.lives));
+  document.getElementById('lastlife').classList.toggle('hidden', !(state.running && state.lives===1));
 }
 
 function start(){
@@ -580,6 +586,8 @@ function animate(now){
     const alive = aliens.filter(a=>a.alive);
     if (alive.length===0){
       state.wave++; spawnWave(); hud(); pendingDrop = 0;
+      flashReward('WAVE ' + state.wave + ' CLEARED!');
+      celebBursts = 8; celebT = 0; // firework celebration
     } else {
       let maxZ=-1e9;
       for (const a of alive){
@@ -741,6 +749,14 @@ function animate(now){
     mt.m.position.addScaledVector(mt.v, dt);
     mt.m.material.opacity = Math.min(Math.max(mt.life,0), .85);
     if (mt.life <= 0){ scene.remove(mt.m); meteors.splice(i,1); }
+  }
+  // level-clear firework celebration
+  if (celebBursts > 0){
+    celebT -= dt;
+    if (celebT <= 0){
+      celebT = .2; celebBursts--;
+      explode(new THREE.Vector3((Math.random()-.5)*26, 3+Math.random()*9, -6-Math.random()*12), COLORS[(Math.random()*3)|0]);
+    }
   }
 
   renderer.render(scene, camera);

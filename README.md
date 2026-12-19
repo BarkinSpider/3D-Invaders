@@ -8,8 +8,9 @@ Part of the [Chateau Lake game collection](http://oracle.inetd.com/GAMES/) — c
 
 ## Version
 
-**v1.5.2** (2026-12-18)
+**v1.5.3** (2026-12-18)
 
+- v1.5.3 — last-life encouragement banner; firework celebration when a wave is cleared.
 - v1.5.2 — enemy spaceships restyled: silver mothership, crimson fighters, rotating wobble animation.
 - v1.5.1 — smart bomb also fires with ALT; arrow keys locked against page scroll.
 - v1.5.0 — brighter ship with idle wobble; smaller invaders; wider marching field with animated step-down at the edges.
