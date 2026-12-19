@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>NEBULA INVADERS — 3D</title>
-<!-- Nebula Invaders v1.4.0 (2026-12-18) -->
+<!-- Nebula Invaders v1.5.0 (2026-12-18) -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:"Segoe UI",system-ui,sans-serif;color:#cfe}
@@ -237,14 +237,14 @@ const alienMats = COLORS.map(c => new THREE.MeshStandardMaterial({
 }));
 
 const aliens = [];
-const FIELD_X = 14, COLS = 7, ROWS = 5, GAP_X = 2.2, GAP_Z = 2.3;
+const FIELD_X = 17, COLS = 7, ROWS = 5, GAP_X = 2.2, GAP_Z = 2.3;
 function spawnWave(){
   for (const a of aliens) scene.remove(a.group);
   aliens.length = 0;
   const z0 = -13;
   for (let r=0;r<ROWS;r++) for (let c=0;c<COLS;c++){
     const t = r % 3;
-    const grp = voxels(PATTERNS[t], .32, alienMats[t]);
+    const grp = voxels(PATTERNS[t], .24, alienMats[t]);
     grp.position.set((c-(COLS-1)/2)*GAP_X, .6, z0 + r*GAP_Z);
     grp.rotation.y = Math.PI; // face camera
     scene.add(grp);
@@ -349,7 +349,7 @@ function shieldHit(x, z0, z1){
 /* ---------- player ship ---------- */
 const ship = new THREE.Group();
 {
-  const hull = new THREE.MeshStandardMaterial({color:0xf0e6d2, metalness:.55, roughness:.35});
+  const hull = new THREE.MeshStandardMaterial({color:0xfff6e8, metalness:.4, roughness:.3, emissive:0x403018, emissiveIntensity:.55});
   const wing = new THREE.MeshStandardMaterial({color:0xffa640, emissive:0xff6600, emissiveIntensity:.55, metalness:.6, roughness:.35});
   const body = new THREE.Mesh(new THREE.CylinderGeometry(.28,.5,1.9,8), hull);
   body.rotation.x = Math.PI/2; body.castShadow = true; ship.add(body);
@@ -497,6 +497,7 @@ function laser(){
 const state = {running:false, over:false, score:0, lives:3, wave:1, dir:1, cool:0, invuln:0, power:0, bomb:0, bombCool:0};
 let shake = 0;
 let pump = 0;
+let pendingDrop = 0;
 const keys = {};
 addEventListener('keydown', e=>{
   keys[e.code] = true;
@@ -555,8 +556,10 @@ function animate(now){
   if (state.running){
     // player
     const mv = (keys.ArrowRight||keys.KeyD?1:0) - (keys.ArrowLeft||keys.KeyA?1:0);
-    ship.position.x = THREE.MathUtils.clamp(ship.position.x + mv*11*dt, -FIELD_X, FIELD_X);
+    ship.position.x = THREE.MathUtils.clamp(ship.position.x + mv*11*dt, -14.5, 14.5);
     ship.rotation.z = THREE.MathUtils.lerp(ship.rotation.z, -mv*.35, dt*8);
+    ship.rotation.y = Math.sin(t*1.1)*.16;   // idle wobble
+    ship.rotation.x = Math.sin(t*1.7)*.06;
     ship.position.y = Math.sin(t*3)*.08;
 
     state.cool -= dt;
@@ -576,7 +579,7 @@ function animate(now){
     // alien march
     const alive = aliens.filter(a=>a.alive);
     if (alive.length===0){
-      state.wave++; spawnWave(); hud();
+      state.wave++; spawnWave(); hud(); pendingDrop = 0;
     } else {
       let maxZ=-1e9;
       for (const a of alive){
@@ -594,7 +597,12 @@ function animate(now){
       }
       if (bounce){
         state.dir *= -1;
-        for (const a of alive) a.group.position.z += 1.2;
+        pendingDrop += 1.2; // animate the step down
+      }
+      if (pendingDrop > 0){
+        const step = Math.min(pendingDrop, 3.2*dt);
+        for (const a of alive) a.group.position.z += step;
+        pendingDrop -= step;
       }
       if (maxZ > 8.2){ explode(ship.position, 0x00eaff); end('GAME OVER'); }
 
