@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Nebula Invaders — 3D</title>
-<!-- Nebula Invaders v1.0.0 (2026-12-18) -->
+<!-- Nebula Invaders v1.1.0 (2026-12-18) -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:"Segoe UI",system-ui,sans-serif;color:#cfe}
@@ -265,13 +265,13 @@ function shieldHit(x, z0, z1){
 const ship = new THREE.Group();
 {
   const hull = new THREE.MeshStandardMaterial({color:0xf0e6d2, metalness:.55, roughness:.35});
-  const dark = new THREE.MeshStandardMaterial({color:0x5a4632, metalness:.7, roughness:.45});
+  const wing = new THREE.MeshStandardMaterial({color:0xffa640, emissive:0xff6600, emissiveIntensity:.55, metalness:.6, roughness:.35});
   const body = new THREE.Mesh(new THREE.CylinderGeometry(.28,.5,1.9,8), hull);
   body.rotation.x = Math.PI/2; body.castShadow = true; ship.add(body);
   const nose = new THREE.Mesh(new THREE.ConeGeometry(.28,.9,8), hull);
   nose.rotation.x = -Math.PI/2; nose.position.z = -1.3; nose.castShadow = true; ship.add(nose);
   for (const s of [-1,1]){
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(1.1,.1,.9), dark);
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(1.1,.1,.9), wing);
     fin.position.set(s*.65,-.1,.55); fin.rotation.z = s*-.35; fin.castShadow = true; ship.add(fin);
   }
   const cockpit = new THREE.Mesh(new THREE.SphereGeometry(.2,12,10),
@@ -281,6 +281,12 @@ const ship = new THREE.Group();
     new THREE.MeshStandardMaterial({color:0x00ffcc, emissive:0x00ffcc, emissiveIntensity:3}));
   eng.position.set(0,0,1.0); ship.add(eng);
   ship.userData.engine = eng;
+  // flame exhaust
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(.24,1.5,10),
+    new THREE.MeshBasicMaterial({color:0xff8830, transparent:true, opacity:.85, blending:THREE.AdditiveBlending, depthWrite:false}));
+  flame.rotation.x = Math.PI/2; flame.position.set(0,0,1.85);
+  ship.add(flame);
+  ship.userData.flame = flame;
 }
 ship.position.set(0,0,11);
 scene.add(ship);
@@ -338,6 +344,7 @@ function beep(f,d,type,g){
 /* ---------- game state ---------- */
 const state = {running:false, over:false, score:0, lives:3, wave:1, dir:1, cool:0, invuln:0, power:0};
 let shake = 0;
+let pump = 0;
 const keys = {};
 addEventListener('keydown', e=>{
   keys[e.code] = true;
@@ -379,6 +386,13 @@ function animate(now){
 
   ship.userData.engine.material.emissiveIntensity = 2.4 + Math.sin(t*22)*.8;
 
+  // exhaust flame flicker + firing pump (recoil kick)
+  pump = Math.max(0, pump - dt*5);
+  ship.position.z = 11 + pump*.5;
+  const fl = ship.userData.flame;
+  fl.scale.y = .7 + Math.sin(t*42)*.18 + pump*1.1;
+  fl.material.opacity = .6 + Math.sin(t*37)*.15 + pump*.3;
+
   if (state.running){
     // player
     const mv = (keys.ArrowRight||keys.KeyD?1:0) - (keys.ArrowLeft||keys.KeyA?1:0);
@@ -391,7 +405,13 @@ function animate(now){
       state.power -= dt;
       $power.textContent = state.power > 0 ? 'DOUBLE SHOT ' + Math.ceil(state.power) : '';
     } else if ($power.textContent) $power.textContent = '';
-    if (keys.Space && state.cool<=0){ fire(ship.position.x, ship.position.z-1.2, false); state.cool = .32; }
+    if (keys.Space && state.cool<=0){
+      fire(ship.position.x, ship.position.z-1.2, false);
+      state.cool = .32;
+      pump = 1; // recoil kick + flame flare
+      beep(55, .18, 'sine', .18);  // boom layer under the shot
+      beep(120, .1, 'triangle', .1);
+    }
     if (state.invuln>0){ state.invuln -= dt; ship.visible = Math.floor(t*12)%2===0; } else ship.visible = true;
 
     // alien march
