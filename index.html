@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>NEBULA INVADERS — 3D</title>
-<!-- Nebula Invaders v1.5.4 (2026-12-18) -->
+<!-- Nebula Invaders v1.5.5 (2026-12-18) -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:"Segoe UI",system-ui,sans-serif;color:#cfe}
@@ -589,8 +589,9 @@ function animate(now){
     // alien march
     const alive = aliens.filter(a=>a.alive);
     if (alive.length===0){
+      const cleared = state.wave;
       state.wave++; spawnWave(); hud(); pendingDrop = 0;
-      flashReward('WAVE ' + state.wave + ' CLEARED!');
+      flashReward('WAVE ' + cleared + ' CLEARED!');
       celebBursts = 8; celebT = 0; // firework celebration
     } else {
       let maxZ=-1e9;

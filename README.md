@@ -8,8 +8,9 @@ Part of the [Chateau Lake game collection](http://oracle.inetd.com/GAMES/) — c
 
 ## Version
 
-**v1.5.4** (2026-12-18)
+**v1.5.5** (2026-12-18)
 
+- v1.5.5 — fix: wave-clear flash now names the wave you just finished.
 - v1.5.4 — losing your last life now plays a firework celebration before the game over screen.
 - v1.5.3 — last-life encouragement banner; firework celebration when a wave is cleared.
 - v1.5.2 — enemy spaceships restyled: silver mothership, crimson fighters, rotating wobble animation.
