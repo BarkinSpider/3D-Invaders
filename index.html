@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>NEBULA INVADERS — 3D</title>
-<!-- Nebula Invaders v1.5.0 (2026-12-18) -->
+<!-- Nebula Invaders v1.5.1 (2026-12-18) -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:"Segoe UI",system-ui,sans-serif;color:#cfe}
@@ -36,7 +36,7 @@
 <div id="reward"></div>
 <div id="overlay">
   <h1>NEBULA INVADERS</h1>
-  <p>← → or A / D to move &nbsp;·&nbsp; SPACE to fire &nbsp;·&nbsp; SHIFT to launch smart bomb</p>
+  <p>← → or A / D to move &nbsp;·&nbsp; SPACE to fire &nbsp;·&nbsp; SHIFT / ALT to launch smart bomb</p>
   <p class="blink">press any key to launch</p>
 </div>
 <script type="module">
@@ -504,7 +504,7 @@ addEventListener('keydown', e=>{
   if (!AC) { try{ AC = new (window.AudioContext||window.webkitAudioContext)(); }catch(_){} }
   if (!state.running && !state.over) start();
   if (state.over && e.code==='KeyR') location.reload();
-  if (e.code==='Space') e.preventDefault();
+  if (e.code==='Space'||e.code==='AltLeft'||e.code==='AltRight'||e.code.startsWith('Arrow')) e.preventDefault();
 });
 addEventListener('keyup', e=> keys[e.code] = false);
 
@@ -573,7 +573,7 @@ function animate(now){
       pump = 1; // recoil kick + flame flare
     }
     state.bombCool -= dt;
-    if ((keys.ShiftLeft||keys.ShiftRight) && state.bomb>0 && state.bombCool<=0) fireSmartBomb();
+    if ((keys.ShiftLeft||keys.ShiftRight||keys.AltLeft||keys.AltRight) && state.bomb>0 && state.bombCool<=0) fireSmartBomb();
     if (state.invuln>0){ state.invuln -= dt; ship.visible = Math.floor(t*12)%2===0; } else ship.visible = true;
 
     // alien march
