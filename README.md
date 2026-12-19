@@ -8,8 +8,9 @@ Part of the [Chateau Lake game collection](http://oracle.inetd.com/GAMES/) — c
 
 ## Version
 
-**v1.0.0** (2026-12-18)
+**v1.1.0** (2026-12-18)
 
+- v1.1.0 — brighter wings, flame exhaust, firing boom + pump recoil effect.
 - v1.0.0 — first release: 3D scene with shadows/lighting, escalating waves, enemy spaceships with big-explosion + screen-shake kills, destructible defenses, 4-second double-shot reward.
 
 ## Play
