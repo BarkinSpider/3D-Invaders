@@ -2,7 +2,7 @@
 
 Modern 3D space invaders built with Three.js — a single HTML file. Realistic lighting and soft shadows, voxel invaders, enemy spaceships (bonus mothership + fighter squadrons), destructible bunkers, and a double-shot power-up.
 
-**[▶ Play online](https://barkinspider.github.io/3D-Invaders/)**
+**[▶ Play online](https://barkinspider.github.io/NebulaInvaders/)**
 
 Part of the [Chateau Lake game collection](http://oracle.inetd.com/games/) — coded by Qwen4 on a home PC using Basalt and Strata.
 
