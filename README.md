@@ -8,8 +8,9 @@ Part of the [Chateau Lake game collection](http://oracle.inetd.com/games/) — c
 
 ## Version
 
-**v1.5.5** (2026-12-18)
+**v1.6.0** (2026-12-23)
 
+- v1.6.0 — touch controls: on-screen ◀ ▶ / FIRE / BOMB buttons on touch devices, tap to launch/restart; FPS counter added.
 - v1.5.5 — fix: wave-clear flash now names the wave you just finished.
 - v1.5.4 — losing your last life now plays a firework celebration before the game over screen.
 - v1.5.3 — last-life encouragement banner; firework celebration when a wave is cleared.
@@ -25,6 +26,7 @@ Part of the [Chateau Lake game collection](http://oracle.inetd.com/games/) — c
 ## Play
 
 - ← → or A / D to move, SPACE to fire, SHIFT / ALT for smart bomb
+- Touch devices: on-screen ◀ ▶ move buttons plus FIRE and BOMB buttons; tap to launch/restart
 - Shoot spaceships for bonus points and 4 seconds of double bullets
 - R to restart after game over
 

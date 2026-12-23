@@ -1,9 +1,9 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <title>NEBULA INVADERS — 3D</title>
-<!-- Nebula Invaders v1.5.5 (2026-12-18) -->
+<!-- Nebula Invaders v1.6.0 (2026-12-23) -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:"Segoe UI",system-ui,sans-serif;color:#cfe}
@@ -24,6 +24,22 @@
             text-shadow:0 0 18px rgba(255,40,90,.95);letter-spacing:4px;animation:ll 1s infinite;pointer-events:none}
   @keyframes ll{50%{opacity:.3}}
   .hidden{display:none!important}
+  #overlay{z-index:10}
+  #fps{position:fixed;top:46px;left:22px;font-size:12px;letter-spacing:1px;color:#9ab;opacity:.75;pointer-events:none}
+  #touch{position:fixed;inset:0;pointer-events:none;display:none;z-index:5}
+  #touch.on{display:block}
+  .tbtn{position:absolute;pointer-events:auto;touch-action:none;display:flex;align-items:center;justify-content:center;
+        width:72px;height:72px;border-radius:50%;border:1px solid rgba(0,255,200,.5);background:rgba(2,20,18,.45);
+        color:#7dffd9;font-size:28px;user-select:none;-webkit-user-select:none}
+  .tbtn.hold{background:rgba(0,255,200,.28)}
+  #tLeft{left:18px;bottom:24px}
+  #tRight{left:108px;bottom:24px}
+  #tFire{right:18px;bottom:24px;width:88px;height:88px;font-size:15px;letter-spacing:2px;
+         border-color:rgba(255,150,80,.65);color:#ffb347}
+  #tFire.hold{background:rgba(255,150,80,.28)}
+  #tBomb{right:30px;bottom:130px;width:64px;height:64px;font-size:12px;letter-spacing:1px;
+         border-color:rgba(255,80,100,.65);color:#ff5577}
+  #tBomb.hold{background:rgba(255,80,100,.28)}
 </style>
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
@@ -37,7 +53,14 @@
   <span>LIVES <b id="lives">♥♥♥</b></span>
 </div>
 <div id="reward"></div>
+<div id="fps"></div>
 <div id="lastlife" class="hidden">♥ LAST LIFE — MAKE IT COUNT! ♥</div>
+<div id="touch">
+  <div class="tbtn" id="tLeft">◀</div>
+  <div class="tbtn" id="tRight">▶</div>
+  <div class="tbtn" id="tFire">FIRE</div>
+  <div class="tbtn" id="tBomb">BOMB</div>
+</div>
 <div id="overlay">
   <h1>NEBULA INVADERS</h1>
   <p>← → or A / D to move &nbsp;·&nbsp; SPACE to fire &nbsp;·&nbsp; SHIFT / ALT to launch smart bomb</p>
@@ -513,6 +536,35 @@ addEventListener('keydown', e=>{
 });
 addEventListener('keyup', e=> keys[e.code] = false);
 
+/* ---------- touch controls ---------- */
+const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+function initAudio(){ if(!AC){ try{ AC = new (window.AudioContext||window.webkitAudioContext)(); }catch(_){} } }
+function bindHold(el, code){
+  const down = e => { e.preventDefault(); keys[code] = true; el.classList.add('hold'); initAudio(); };
+  const up   = e => { e.preventDefault(); keys[code] = false; el.classList.remove('hold'); };
+  el.addEventListener('pointerdown', down);
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+  el.addEventListener('pointerleave', up);
+  el.addEventListener('contextmenu', e=>e.preventDefault());
+}
+if (isTouch){
+  document.getElementById('touch').classList.add('on');
+  bindHold(document.getElementById('tLeft'),  'ArrowLeft');
+  bindHold(document.getElementById('tRight'), 'ArrowRight');
+  bindHold(document.getElementById('tFire'),  'Space');
+  bindHold(document.getElementById('tBomb'),  'ShiftLeft');
+  const ov = document.getElementById('overlay');
+  ov.querySelector('p').textContent = '◀ ▶ to move · FIRE to shoot · BOMB for smart bomb';
+  ov.querySelector('.blink').textContent = 'tap to launch';
+  addEventListener('touchstart', ()=> document.getElementById('touch').classList.add('on'), {passive:true});
+}
+document.getElementById('overlay').addEventListener('pointerdown', ()=>{
+  initAudio();
+  if (!state.running && !state.over) start();
+  else if (state.over) location.reload();
+});
+
 const $score = document.getElementById('score'), $wave = document.getElementById('wave'), $lives = document.getElementById('lives'), $power = document.getElementById('power');
 function hud(){
   $score.textContent = state.score;
@@ -530,7 +582,7 @@ function showOver(msg){
   o.classList.remove('hidden');
   o.querySelector('h1').textContent = msg;
   o.querySelectorAll('p')[0].textContent = 'final score: ' + state.score;
-  o.querySelectorAll('p')[1].textContent = 'press R to restart';
+  o.querySelectorAll('p')[1].textContent = isTouch ? 'tap to restart' : 'press R to restart';
 }
 function end(msg){
   state.over = true; state.running = false;
@@ -541,11 +593,16 @@ let endT = 0, endMsg = '';
 spawnWave(); hud();
 
 /* ---------- loop ---------- */
-let last = performance.now();
+const $fps = document.getElementById('fps');
+let last = performance.now(), fpsAcc = 0, fpsFrames = 0;
 function animate(now){
   requestAnimationFrame(animate);
-  const dt = Math.min((now-last)/1000, .05); last = now;
+  const rawDt = (now-last)/1000;               // unclamped, for an honest FPS read
+  const dt = Math.min(rawDt, .05); last = now;
   const t = now/1000;
+
+  fpsFrames++; fpsAcc += rawDt;
+  if (fpsAcc >= .5){ $fps.textContent = Math.round(fpsFrames/fpsAcc) + ' FPS'; fpsAcc = 0; fpsFrames = 0; }
 
   ship.userData.engine.material.emissiveIntensity = 2.4 + Math.sin(t*22)*.8;
 
